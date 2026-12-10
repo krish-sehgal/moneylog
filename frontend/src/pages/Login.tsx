@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiUrl } from '../lib/api'
 
@@ -18,6 +18,13 @@ function Login() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [stats, setStats] = useState<LoginStats | null>(null)
+  const [confirmingAccountCreation, setConfirmingAccountCreation] = useState(false)
+  const phoneInput = useRef<HTMLInputElement>(null)
+  const confirmationHeading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => {
+    if (confirmingAccountCreation) confirmationHeading.current?.focus()
+  }, [confirmingAccountCreation])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -39,8 +46,13 @@ function Login() {
     return () => controller.abort()
   }, [])
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!confirmingAccountCreation) void submitCredentials(false)
+  }
+
+  async function submitCredentials(confirmAccountCreation: boolean) {
+    if (submitting) return
     setError(null)
 
     const trimmedPhone = phone.trim()
@@ -59,14 +71,26 @@ function Login() {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone: trimmedPhone, password }),
+        body: JSON.stringify({
+          phone: trimmedPhone,
+          password,
+          confirmAccountCreation,
+        }),
       })
       const body = (await response.json().catch(() => null)) as {
         message?: string
+        code?: string
       } | null
 
+      if (response.status === 409 && body?.code === 'ACCOUNT_CREATION_CONFIRMATION_REQUIRED') {
+        setConfirmingAccountCreation(true)
+        return
+      }
+
       if (!response.ok) {
-        throw new Error(body?.message ?? 'Unable to sign in. Please try again.')
+        throw new Error(body?.message ?? (confirmAccountCreation
+          ? 'Unable to create your account. Please try again.'
+          : 'Unable to sign in. Please try again.'))
       }
 
       navigate('/')
@@ -166,6 +190,7 @@ function Login() {
                   Phone number
                 </label>
                 <input
+                  ref={phoneInput}
                   className={inputClass}
                   id="phone"
                   name="phone"
@@ -174,7 +199,11 @@ function Login() {
                   autoComplete="tel"
                   placeholder="10 to 15 digits"
                   value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
+                  onChange={(event) => {
+                    setPhone(event.target.value)
+                    setConfirmingAccountCreation(false)
+                  }}
+                  disabled={submitting}
                   required
                 />
               </div>
@@ -195,7 +224,11 @@ function Login() {
                     autoComplete="current-password"
                     placeholder="8 to 25 characters"
                     value={password}
-                    onChange={(event) => setPassword(event.target.value)}
+                    onChange={(event) => {
+                      setPassword(event.target.value)
+                      setConfirmingAccountCreation(false)
+                    }}
+                    disabled={submitting}
                     required
                   />
                   <button
@@ -210,6 +243,22 @@ function Login() {
                 </div>
               </div>
 
+              {confirmingAccountCreation && (
+                <div className="border-l-2 border-black/25 pl-4">
+                  <h3
+                    ref={confirmationHeading}
+                    tabIndex={-1}
+                    aria-describedby="account-creation-description"
+                    className="text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-4"
+                  >
+                    Create a new account?
+                  </h3>
+                  <p id="account-creation-description" className="mt-1 text-sm leading-6 text-black/60">
+                    You’re about to create a MoneyLog account for <strong>{phone.trim()}</strong>.
+                  </p>
+                </div>
+              )}
+
               {error ? (
                 <p
                   role="alert"
@@ -219,17 +268,36 @@ function Login() {
                 </p>
               ) : null}
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-none bg-black px-6 py-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-white transition-colors hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:bg-black/40"
-              >
-                {submitting ? 'Signing in…' : 'Sign in'}
-              </button>
+              <div className="flex gap-3">
+                {confirmingAccountCreation && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setConfirmingAccountCreation(false)
+                      setError(null)
+                      phoneInput.current?.focus()
+                    }}
+                    className="min-h-11 border border-black/25 px-4 text-[11px] font-semibold uppercase tracking-[0.16em] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type={confirmingAccountCreation ? 'button' : 'submit'}
+                  onClick={confirmingAccountCreation ? () => void submitCredentials(true) : undefined}
+                  disabled={submitting}
+                  className="min-h-11 flex-1 rounded-none bg-black px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-white transition-colors hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:bg-black/40"
+                >
+                  {confirmingAccountCreation
+                    ? (submitting ? 'Creating account…' : 'Create account')
+                    : (submitting ? 'Signing in…' : 'Sign in')}
+                </button>
+              </div>
             </form>
 
             <p className="mt-8 text-xs leading-5 text-black/40">
-              New numbers are registered automatically on first sign in.
+              New phone numbers require confirmation before creating an account.
             </p>
           </div>
         </section>

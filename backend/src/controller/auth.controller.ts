@@ -5,13 +5,13 @@ import { AUTH_COOKIE, authCookieOptions, clearAuthCookieOptions } from "../lib/a
 import { signToken } from "../lib/jwt.js"
 import { getAuthUser } from "../middleware/requireAuth.js"
 import { UserModel } from "../model/user.js"
-import { loginSchema } from "../validation/auth.validation.js"
+import { loginSchema, type LoginInput } from "../validation/auth.validation.js"
 
 function isDuplicateKeyError(error: unknown): boolean {
     return typeof error === "object" && error !== null && (error as { code?: unknown }).code === 11000
 }
 
-async function findOrCreateUser(phone: string, password: string) {
+async function findOrCreateUser({ phone, password, confirmAccountCreation }: LoginInput) {
     const existing = await UserModel.findOne({ phone }).select("+password")
 
     if (existing) {
@@ -20,6 +20,8 @@ async function findOrCreateUser(phone: string, password: string) {
         }
         return { user: existing, isNewUser: false }
     }
+
+    if (!confirmAccountCreation) return null
 
     try {
         const created = await UserModel.create({
@@ -47,9 +49,17 @@ export async function login(req: Request, res: Response) {
         throw new ApiError(400, result.error.issues[0]?.message ?? "Invalid request body")
     }
 
-    const { phone, password } = result.data
-    const { user, isNewUser } = await findOrCreateUser(phone, password)
+    const authenticated = await findOrCreateUser(result.data)
+    if (!authenticated) {
+        res.status(409).json({
+            success: false,
+            code: "ACCOUNT_CREATION_CONFIRMATION_REQUIRED",
+            message: "Confirm that you want to create a new account",
+        })
+        return
+    }
 
+    const { user, isNewUser } = authenticated
     const token = signToken({ sub: user._id.toString(), phone: user.phone })
 
     res.cookie(AUTH_COOKIE, token, authCookieOptions())

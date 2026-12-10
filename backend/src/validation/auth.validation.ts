@@ -9,6 +9,7 @@ export const loginSchema = z.object({
         .string()
         .min(8, "Password must be at least 8 characters")
         .max(25, "Password must be at most 25 characters"),
+    confirmAccountCreation: z.boolean().optional(),
 })
 
 export type LoginInput = z.infer<typeof loginSchema>
