@@ -14,6 +14,7 @@ type AuthState =
 
 /** Checks the httpOnly auth cookie against the backend. */
 export function useAuth() {
+  const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<AuthState>({
     status: 'loading',
     user: null,
@@ -54,7 +55,12 @@ export function useAuth() {
 
     void checkAuth()
     return () => controller.abort()
-  }, [])
+  }, [attempt])
 
-  return { ...state, isLoggedIn: state.status === 'authenticated' }
+  const retry = () => {
+    setState({ status: 'loading', user: null, error: null })
+    setAttempt((value) => value + 1)
+  }
+
+  return { ...state, isLoggedIn: state.status === 'authenticated', retry }
 }

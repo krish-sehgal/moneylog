@@ -8,3 +8,9 @@ export const saveTransactionSchema = z.object({
 })
 
 export type SaveTransactionInput = z.infer<typeof saveTransactionSchema>
+
+export const updateTransactionSchema = z.strictObject({
+    amount: z.number().positive("Amount must be greater than 0"),
+    entry: z.enum(TRANSACTION_ENTRIES).optional(),
+    date: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+})

@@ -6,6 +6,7 @@ export interface ITransaction {
     amount: number;
     entry: TransactionEntry;
     notes?: string;
+    date?: Date;
     createdAt?: Date;
 }
 
@@ -17,12 +18,15 @@ const transactionSchema = new Schema<ITransaction>({
     amount: {
         type: Number,
         required: true,
-        min: 1
+        min: Number.MIN_VALUE
     },
     entry: {
         type: String,
         enum: TRANSACTION_ENTRIES,
         required: true
+    },
+    date: {
+        type: Date
     },
     notes: {
         type: String,

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiUrl } from '../lib/api'
+import { TransactionActionsDialog } from '../components/TransactionActionsDialog'
 
 type TransactionEntry = 'credit' | 'debit'
 
-interface Transaction {
+export interface Transaction {
   _id: string
   amount: number
   entry: TransactionEntry
   notes?: string
   createdAt: string
+  date?: string
 }
 
 const moneyFormat = new Intl.NumberFormat('en-IN', {
@@ -39,6 +41,8 @@ function Home() {
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<Transaction | null>(null)
+  const [deletingAll, setDeletingAll] = useState(false)
 
   const goToLogin = useCallback(() => {
     navigate('/login', { replace: true })
@@ -143,7 +147,7 @@ function Home() {
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-6 sm:px-10 lg:py-8">
         <section
           aria-labelledby="balance-heading"
-          className="border border-black/10 bg-white p-4 text-black sm:p-5"
+          className="rounded-2xl border border-stone-200 bg-stone-50 p-5 text-black sm:p-6"
         >
           <div className="flex items-start justify-between gap-6">
             <div>
@@ -167,7 +171,7 @@ function Home() {
               <dt className="text-[11px] uppercase tracking-[0.18em] text-black/40">
                 In
               </dt>
-              <dd className="mt-1 text-sm tabular-nums sm:text-base">
+              <dd className="mt-1 text-sm tabular-nums text-emerald-800 sm:text-base">
                 +{formatMoney(totalIn)}
               </dd>
             </div>
@@ -185,22 +189,28 @@ function Home() {
         <button
           type="button"
           onClick={() => setDialogOpen(true)}
-          className="mt-4 w-full rounded-none bg-black px-6 py-3.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-white transition-colors hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
+          className="mt-4 min-h-11 w-full rounded-lg bg-black px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-black/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black sm:w-auto"
         >
           Add log
         </button>
 
         <section aria-labelledby="activity-heading" className="mt-6 sm:mt-8">
-          <div className="flex items-baseline justify-between gap-6 border-b border-black pb-2.5">
-            <h2
-              id="activity-heading"
-              className="text-[11px] font-semibold uppercase tracking-[0.2em]"
-            >
-              Activity
-            </h2>
-            <span className="text-[11px] uppercase tracking-[0.16em] text-black/40">
-              {transactions.length} {transactions.length === 1 ? 'entry' : 'entries'}
-            </span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div>
+              <h2 id="activity-heading" className="text-xl font-semibold tracking-tight">Activity</h2>
+              <p className="text-sm text-stone-600">
+                {transactions.length} {transactions.length === 1 ? 'entry' : 'entries'}
+              </p>
+            </div>
+            {!loading && !listError && transactions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setDeletingAll(true)}
+                className="min-h-11 rounded-lg px-3 text-sm font-semibold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                Delete all records
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -238,35 +248,40 @@ function Home() {
               </button>
             </div>
           ) : (
-            <ul>
+            <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200">
               {transactions.map((transaction) => (
                 <li
                   key={transaction._id}
-                  className="flex items-center justify-between gap-4 border-b border-black/10 py-3 sm:gap-8"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 sm:px-4"
                 >
                   <div className="flex min-w-0 items-center gap-4">
-                    <span
-                      aria-hidden="true"
-                      className={`h-2 w-2 shrink-0 ${
-                        transaction.entry === 'credit'
-                          ? 'bg-black'
-                          : 'border border-black/40'
-                      }`}
-                    />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">
                         {transaction.notes?.trim() ||
                           (transaction.entry === 'credit' ? 'Money in' : 'Money out')}
                       </p>
-                      <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-black/40">
-                        {formatDate(transaction.createdAt)} · {transaction.entry}
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-600">
+                        <span className={`rounded-md px-2 py-1 font-medium ${transaction.entry === 'credit' ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-700'}`}>
+                          {transaction.entry === 'credit' ? 'Money in' : 'Money out'}
+                        </span>
+                        <span>{formatDate(transaction.date ?? transaction.createdAt)}</span>
                       </p>
                     </div>
                   </div>
-                  <span className="shrink-0 text-sm font-medium tabular-nums sm:text-base">
-                    {transaction.entry === 'credit' ? '+' : '−'}
-                    {formatMoney(transaction.amount)}
-                  </span>
+                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-4">
+                    <span className={`text-sm font-semibold tabular-nums sm:text-base ${transaction.entry === 'credit' ? 'text-emerald-800' : 'text-stone-950'}`}>
+                      {transaction.entry === 'credit' ? '+' : '−'}
+                      {formatMoney(transaction.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(transaction)}
+                      aria-label={`Edit ${transaction.notes?.trim() || 'log'} for ${formatMoney(transaction.amount)}`}
+                      className="min-h-11 rounded-lg border border-stone-200 px-3 text-sm font-semibold hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -283,6 +298,15 @@ function Home() {
 
       {dialogOpen ? (
         <AddLogDialog onClose={closeDialog} onCreated={() => loadTransactions()} onUnauthorized={goToLogin} />
+      ) : null}
+      {editing || deletingAll ? (
+        <TransactionActionsDialog
+          transaction={editing}
+          onClose={() => { setEditing(null); setDeletingAll(false) }}
+          onUnauthorized={goToLogin}
+          onUpdated={(updated) => setTransactions((records) => records.map((record) => record._id === updated._id ? updated : record))}
+          onDeleted={() => setTransactions([])}
+        />
       ) : null}
     </div>
   )
