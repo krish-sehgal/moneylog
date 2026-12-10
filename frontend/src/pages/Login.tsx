@@ -1,8 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { apiUrl } from '../lib/api'
 
 const phonePattern = /^[0-9]{10,15}$/
+const countFormatter = new Intl.NumberFormat('en-IN')
+
+type LoginStats = {
+  totalUsers: number
+  totalTransactions: number
+}
 
 function Login() {
   const navigate = useNavigate()
@@ -11,6 +17,27 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [stats, setStats] = useState<LoginStats | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadStats() {
+      const response = await fetch(apiUrl('/api/v1/stats'), {
+        signal: controller.signal,
+      })
+      if (!response.ok) return
+
+      const { data } = (await response.json()) as { data: LoginStats }
+      if (!controller.signal.aborted) setStats(data)
+    }
+
+    void loadStats().catch(() => {
+      // Sign-in stays available if the stats request fails.
+    })
+
+    return () => controller.abort()
+  }, [])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -67,6 +94,29 @@ function Login() {
         </span>
       </header>
 
+      {stats && (
+        <div className="border-b border-black/10 bg-black/2 px-6 py-4 sm:px-10">
+          <dl className="grid max-w-sm grid-cols-2 divide-x divide-black/10">
+            <div className="pr-4 sm:pr-6">
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-black/60">
+                Total users
+              </dt>
+              <dd className="mt-1 text-2xl leading-tight font-medium wrap-anywhere tracking-tight tabular-nums">
+                {countFormatter.format(stats.totalUsers)}
+              </dd>
+            </div>
+            <div className="pl-4 sm:pl-6">
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.16em] text-black/60">
+                Total transactions
+              </dt>
+              <dd className="mt-1 text-2xl leading-tight font-medium wrap-anywhere tracking-tight tabular-nums">
+                {countFormatter.format(stats.totalTransactions)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
+
       <main className="grid flex-1 lg:grid-cols-2">
         <section className="hidden flex-col justify-between border-r border-black/10 px-10 py-16 lg:flex lg:px-14 xl:px-20">
           <p className="text-[11px] uppercase tracking-[0.2em] text-black/40">
@@ -91,7 +141,7 @@ function Login() {
           </div>
         </section>
 
-        <section className="flex items-center justify-center px-6 py-12 sm:px-10 lg:py-16">
+        <section className="flex items-start justify-center px-6 pt-6 pb-12 sm:items-center sm:px-10 sm:pt-12 lg:py-16">
           <div className="w-full max-w-sm">
             <p className="text-[11px] uppercase tracking-[0.2em] text-black/40">
               Sign in
